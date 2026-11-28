@@ -10,11 +10,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.10.2'
       - name: Prepare Android project
@@ -92,7 +92,18 @@ jobs:
           function clearAll(){ $('std').innerHTML='';$('samples').innerHTML='';for(let i=0;i<8;i++)addStd();for(let i=0;i<3;i++)addSample();calc()}function example(){ $('std').innerHTML='';$('samples').innerHTML='';[[0,.049,.051],[.125,.099,.101],[.25,.149,.151],[.5,.249,.251],[1,.449,.451],[1.5,.649,.651],[2,.849,.851]].forEach(addStd);addSample(['Demo-1',.249,.251,10]);addSample(['Demo-2',.449,.451,5]);calc()}function importRows(id){let txt=$(id==='std'?'pasteStd':'pasteSamples').value.trim();if(!txt)return;let rows=txt.split(/\r?\n/).filter(x=>x.trim()).map(x=>x.includes('\t')?x.split('\t'):x.split(','));if(rows.some(x=>x.length!==(id==='std'?3:4))){alert('列数不正确，请检查粘贴格式');return}$(id).innerHTML='';rows.forEach(v=>id==='std'?addStd(v):addSample(v));calc()}function save(name,data,type){if(window.BCAAndroid){window.BCAAndroid.save(name,data,type);return}let u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}function downloadChart(){if(!model){alert('请先生成有效标曲');return}save('standard_curve.svg',new XMLSerializer().serializeToString($('chart')),'image/svg+xml')}function exportCSV(){let rows=[['标准曲线','浓度 μg/μL','OD1','OD2','平均OD'],...[...$('std').rows].map(r=>['',...[...r.querySelectorAll('input')].map(e=>e.value),r.cells[3].textContent]),['斜率','截距','R²'],model?[model.m,model.b,model.r2]:[],['目标体积 μL','目标蛋白量 μg','Loading倍数'],[$('vol').value,$('mass').value,$('fold').value],['样品','OD1','OD2','稀释倍数','平均OD','测定浓度 μg/μL','原液浓度 μg/μL','定量提示','原液 μL','RIPA μL','Loading μL','总体积 μL','配制状态'],...results];save('BCA_results.csv','\ufeff'+rows.map(r=>r.map(v=>'"'+String(typeof v==='number'&&!Number.isFinite(v)?'':v).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8')}document.addEventListener('input',calc);document.addEventListener('change',calc);example();</script></html>
           BCA_FILE_END
       - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK root: $SDK_ROOT"
+          if [ ! -d "$SDK_ROOT/platforms/android-35" ] || [ ! -d "$SDK_ROOT/build-tools/35.0.0" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)
+            test -n "$SDKMANAGER" || { echo "sdkmanager not found"; exit 1; }
+            bash "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > local.properties
+          command -v gradle
+          gradle --version
       - name: Build APK
         run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
